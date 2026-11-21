@@ -90,6 +90,7 @@ namespace TerminalAppLocalTests
 
         TEST_METHOD(TestWindowRenameSuccessful);
         TEST_METHOD(TestWindowRenameFailure);
+        TEST_METHOD(QuakeTabRow);
 
         TEST_METHOD(TestPreviewCommitScheme);
         TEST_METHOD(TestPreviewDismissScheme);
@@ -109,8 +110,9 @@ namespace TerminalAppLocalTests
 
     private:
         void _initializeTerminalPage(winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage>& page,
-                                     CascadiaSettings initialSettings);
-        winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage> _commonSetup();
+                                     CascadiaSettings initialSettings,
+                                     const winrt::hstring& windowName = {});
+        winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage> _commonSetup(const winrt::hstring& windowName = {});
         winrt::com_ptr<winrt::TerminalApp::implementation::WindowProperties> _windowProperties;
         winrt::com_ptr<winrt::TerminalApp::implementation::ContentManager> _contentManager;
     };
@@ -225,7 +227,8 @@ namespace TerminalAppLocalTests
     // Return Value:
     // - <none>
     void TabTests::_initializeTerminalPage(winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage>& page,
-                                           CascadiaSettings initialSettings)
+                                           CascadiaSettings initialSettings,
+                                           const winrt::hstring& windowName)
     {
         // This is super wacky, but we can't just initialize the
         // com_ptr<impl::TerminalPage> in the lambda and assign it back out of
@@ -242,7 +245,8 @@ namespace TerminalAppLocalTests
         _contentManager = winrt::make_self<winrt::TerminalApp::implementation::ContentManager>();
         winrt::TerminalApp::ContentManager contentManager = *_contentManager;
         Log::Comment(NoThrowString().Format(L"Construct the TerminalPage"));
-        auto result = RunOnUIThread([&projectedPage, &page, initialSettings, props, contentManager]() {
+        auto result = RunOnUIThread([&projectedPage, &page, initialSettings, props, contentManager, &windowName, this]() {
+            _windowProperties->WindowName(windowName);
             projectedPage = winrt::TerminalApp::TerminalPage(props, contentManager);
             page.copy_from(winrt::get_self<winrt::TerminalApp::implementation::TerminalPage>(projectedPage));
             page->SetSettings(initialSettings, false);
@@ -289,6 +293,12 @@ namespace TerminalAppLocalTests
         Log::Comment(L"Wait for the page to finish initializing...");
         VERIFY_SUCCEEDED(waitForInitEvent.Wait());
         Log::Comment(L"...Done");
+
+        if (_windowProperties->IsQuakeWindow())
+        {
+            // Verify startup selection without manually attaching the tab.
+            return;
+        }
 
         result = RunOnUIThread([&page]() {
             // In the real app, this isn't a problem, but doesn't happen
@@ -566,7 +576,7 @@ namespace TerminalAppLocalTests
     // - <none>
     // Return Value:
     // - The initialized TerminalPage, ready to use.
-    winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage> TabTests::_commonSetup()
+    winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage> TabTests::_commonSetup(const winrt::hstring& windowName)
     {
         static constexpr std::wstring_view settingsJson0{ LR"(
         {
@@ -688,7 +698,7 @@ namespace TerminalAppLocalTests
         // implementation _from_ the winrt object. This seems to work, even if
         // it's weird.
         winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage> page{ nullptr };
-        _initializeTerminalPage(page, settings0);
+        _initializeTerminalPage(page, settings0, windowName);
 
         auto result = RunOnUIThread([&page]() {
             VERIFY_ARE_EQUAL(1u, page->_tabs.Size());
@@ -1287,6 +1297,36 @@ namespace TerminalAppLocalTests
         TestOnUIThread([&]() {
             VERIFY_IS_FALSE(windowNameChanged,
                             L"The window name should not have changed, we should have rejected the change.");
+        });
+    }
+
+    void TabTests::QuakeTabRow()
+    {
+        auto page = _commonSetup(L"_quake");
+        TestOnUIThread([&]() {
+            page->SetFocusMode(true);
+
+            VERIFY_IS_TRUE(page->_tabView.Visibility() == Visibility::Collapsed);
+            const auto firstTab = page->_tabs.GetAt(0);
+            VERIFY_IS_TRUE(page->_tabView.SelectedItem() == firstTab.TabViewItem());
+            VERIFY_ARE_EQUAL(1u, page->_tabContent.Children().Size());
+            VERIFY_IS_TRUE(page->_tabContent.Children().GetAt(0) == firstTab.Content());
+
+            VERIFY_SUCCEEDED(page->_OpenNewTab(NewTerminalArgs{ 1 }));
+        });
+
+        TestOnUIThread([&]() {
+            VERIFY_IS_TRUE(page->_tabView.Visibility() == Visibility::Visible);
+            VERIFY_IS_TRUE(Grid::GetRow(page->_tabRow) > Grid::GetRow(page->_tabContent));
+
+            page->_RemoveTab(page->_tabs.GetAt(1));
+            VERIFY_IS_TRUE(page->_tabView.Visibility() == Visibility::Collapsed);
+
+            VERIFY_SUCCEEDED(page->_OpenNewTab(NewTerminalArgs{ 1 }));
+            _windowProperties->WindowName(L"normal");
+            page->UpdateQuakeMode();
+            VERIFY_IS_TRUE(Grid::GetRow(page->_tabRow) < Grid::GetRow(page->_tabContent));
+            VERIFY_IS_TRUE(page->_tabView.Visibility() == Visibility::Collapsed);
         });
     }
 

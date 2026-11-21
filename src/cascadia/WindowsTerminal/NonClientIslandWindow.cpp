@@ -417,6 +417,7 @@ void NonClientIslandWindow::SetContent(winrt::Windows::UI::Xaml::UIElement conte
 // - <none>
 void NonClientIslandWindow::SetTitlebarContent(winrt::Windows::UI::Xaml::UIElement content)
 {
+    _callbacks.titlebarContentSizeChanged.revoke();
     _titlebar.Content(content);
 
     // GH#4288 - add a SizeChanged handler to this content. It's possible that
@@ -426,7 +427,7 @@ void NonClientIslandWindow::SetTitlebarContent(winrt::Windows::UI::Xaml::UIEleme
     const auto fwe = content.try_as<winrt::Windows::UI::Xaml::FrameworkElement>();
     if (fwe)
     {
-        fwe.SizeChanged({ this, &NonClientIslandWindow::_OnDragBarSizeChanged });
+        _callbacks.titlebarContentSizeChanged = fwe.SizeChanged(winrt::auto_revoke, { this, &NonClientIslandWindow::_OnDragBarSizeChanged });
     }
 }
 

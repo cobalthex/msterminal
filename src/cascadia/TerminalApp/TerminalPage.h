@@ -186,6 +186,7 @@ namespace winrt::TerminalApp::implementation
         void SetShowTabsFullscreen(bool newShowTabsFullscreen);
         void SetFullscreen(bool);
         void SetFocusMode(const bool inFocusMode);
+        void UpdateQuakeMode();
         void Maximized(bool newMaximized);
         void RequestSetMaximized(bool newMaximized);
 
@@ -298,6 +299,8 @@ namespace winrt::TerminalApp::implementation
         bool _isMaximized{ false };
         bool _isAlwaysOnTop{ false };
         bool _showTabsFullscreen{ false };
+        bool _showTabsInTitlebar{ false };
+        bool _tabRowInTitlebar{ false };
 
         std::optional<uint32_t> _loadFromPersistedLayoutIdx{};
 
@@ -399,7 +402,9 @@ namespace winrt::TerminalApp::implementation
         void _UpdateTitle(const Tab& tab);
         void _UpdateTabIcon(Tab& tab);
         void _UpdateTabView();
+        void _UpdateTabRowPlacement();
         void _UpdateTabWidthMode();
+        void _UpdateWorkspaceName();
         void _SetBackgroundImage(const winrt::Microsoft::Terminal::Settings::Model::IAppearanceConfig& newAppearance);
 
         void _DuplicateFocusedTab();

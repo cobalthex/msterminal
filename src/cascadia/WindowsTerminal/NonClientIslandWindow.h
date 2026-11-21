@@ -99,6 +99,7 @@ private:
     {
         winrt::Windows::UI::Xaml::Controls::Border::SizeChanged_revoker dragBarSizeChanged;
         winrt::Windows::UI::Xaml::Controls::Grid::SizeChanged_revoker rootGridSizeChanged;
+        winrt::Windows::UI::Xaml::FrameworkElement::SizeChanged_revoker titlebarContentSizeChanged;
         winrt::TerminalApp::TitlebarControl::Loaded_revoker titlebarLoaded;
     } _callbacks{};
 };

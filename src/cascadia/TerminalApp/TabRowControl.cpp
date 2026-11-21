@@ -20,9 +20,117 @@ namespace winrt
 
 namespace winrt::TerminalApp::implementation
 {
+    static constexpr double quakeTabHeight = 20;
+
+    static void _setVerticalFlip(const WUX::UIElement& element, const WUX::Media::Transform& flip)
+    {
+        if (flip)
+        {
+            element.RenderTransformOrigin({ 0.5f, 0.5f });
+            element.RenderTransform(flip);
+        }
+        else
+        {
+            element.ClearValue(WUX::UIElement::RenderTransformProperty());
+            element.ClearValue(WUX::UIElement::RenderTransformOriginProperty());
+        }
+    }
+
+    static void _updateTabItemLayout(const Controls::TabViewItem& item, const WUX::Media::Transform& flip)
+    {
+        const auto control = item.as<WUX::Controls::IControlProtected>();
+        // Keep WinUI's tab backgrounds mirrored, but turn their contents right side up.
+        for (const auto name : { L"IconBox", L"ContentPresenter" })
+        {
+            if (const auto part = control.GetTemplateChild(name).try_as<WUX::UIElement>())
+            {
+                _setVerticalFlip(part, flip);
+            }
+        }
+
+        if (const auto container = control.GetTemplateChild(L"TabContainer").try_as<WUX::Controls::Grid>())
+        {
+            if (flip)
+            {
+                const auto padding = container.Padding();
+                container.Padding({ padding.Left, 0, padding.Right, 0 });
+            }
+            else
+            {
+                container.ClearValue(WUX::Controls::Grid::PaddingProperty());
+            }
+        }
+
+        if (const auto closeButton = control.GetTemplateChild(L"CloseButton").try_as<WUX::FrameworkElement>())
+        {
+            _setVerticalFlip(closeButton, flip);
+            if (flip)
+            {
+                closeButton.Height(quakeTabHeight - 2);
+            }
+            else
+            {
+                closeButton.ClearValue(WUX::FrameworkElement::HeightProperty());
+            }
+        }
+
+        if (flip)
+        {
+            item.MinHeight(quakeTabHeight);
+        }
+        else
+        {
+            item.ClearValue(WUX::FrameworkElement::MinHeightProperty());
+        }
+    }
+
     TabRowControl::TabRowControl()
     {
         InitializeComponent();
+    }
+
+    void TabRowControl::SetTabsInverted(bool inverted)
+    {
+        // XAML can return an identity transform even when RenderTransform is unset.
+        if (inverted == static_cast<bool>(_tabStripFlip))
+        {
+            return;
+        }
+
+        if (inverted)
+        {
+            WUX::Media::ScaleTransform scale;
+            scale.ScaleY(-1);
+            _tabStripFlip = scale;
+        }
+        else
+        {
+            _tabStripFlip = nullptr;
+        }
+
+        const auto view = TabView();
+        _setVerticalFlip(view, _tabStripFlip);
+        _setVerticalFlip(view.TabStripHeader().as<WUX::UIElement>(), _tabStripFlip);
+        _setVerticalFlip(NewTabButton(), _tabStripFlip);
+        IsQuakeMode(inverted);
+        for (const auto& item : view.TabItems())
+        {
+            _updateTabItemLayout(item.as<Controls::TabViewItem>(), _tabStripFlip);
+        }
+    }
+
+    void TabRowControl::TrackTabItem(const Controls::TabViewItem& item)
+    {
+        if (_tabStripFlip)
+        {
+            _updateTabItemLayout(item, _tabStripFlip);
+        }
+        item.Loaded([weakThis{ get_weak() }](const IInspectable& sender, const WUX::RoutedEventArgs&) {
+            if (const auto row = weakThis.get(); row && row->_tabStripFlip)
+            {
+                _updateTabItemLayout(sender.as<Controls::TabViewItem>(), row->_tabStripFlip);
+            }
+        });
     }
 
     // Method Description:

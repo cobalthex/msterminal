@@ -350,9 +350,7 @@ namespace winrt::TerminalApp::implementation
         _workspaceFlyout = tabRowImpl->WorkspaceFlyout();
         _workspaceDropdown = tabRowImpl->WorkspaceDropdown();
 
-        // Set the initial workspace name from the window name.
-        // Use raw WindowName() so unnamed windows show no text.
-        _tabRow.WorkspaceName(_WindowProperties.WindowName());
+        _UpdateWorkspaceName();
 
         // Rebuild the workspace flyout each time it opens so it always
         // reflects the latest set of persisted workspaces.
@@ -363,36 +361,11 @@ namespace winrt::TerminalApp::implementation
             }
         });
 
-        if (_currentWindowSettings().ShowTabsInTitlebar())
+        _showTabsInTitlebar = _currentWindowSettings().ShowTabsInTitlebar();
+        _UpdateTabRowPlacement();
+        if (_WindowProperties.IsQuakeWindow())
         {
-            // Remove the TabView from the page. We'll hang on to it, we need to
-            // put it in the titlebar.
-            uint32_t index = 0;
-            if (this->Root().Children().IndexOf(_tabRow, index))
-            {
-                this->Root().Children().RemoveAt(index);
-            }
-
-            // Inform the host that our titlebar content has changed.
-            SetTitleBarContent.raise(*this, _tabRow);
-
-            // GH#13143 Manually set the tab row's background to transparent here.
-            //
-            // We're doing it this way because ThemeResources are tricky. We
-            // default in XAML to using the appropriate ThemeResource background
-            // color for our TabRow. When tabs in the titlebar are _disabled_,
-            // this will ensure that the tab row has the correct theme-dependent
-            // value. When tabs in the titlebar are _enabled_ (the default),
-            // we'll switch the BG to Transparent, to let the Titlebar Control's
-            // background be used as the BG for the tab row.
-            //
-            // We can't do it the other way around (default to Transparent, only
-            // switch to a color when disabling tabs in the titlebar), because
-            // looking up the correct ThemeResource from and App dictionary is a
-            // capital-H Hard problem.
-            const auto transparent = Media::SolidColorBrush();
-            transparent.Color(Windows::UI::Colors::Transparent());
-            _tabRow.Background(transparent);
+            _UpdateTabView();
         }
         _updateThemeColors();
 
@@ -3117,7 +3090,10 @@ namespace winrt::TerminalApp::implementation
         {
             if (const auto tabImpl{ _GetFocusedTabImpl() })
             {
-                return tabImpl->CalcSnappedDimension(widthOrHeight, dimension);
+                const auto tabRowHeight = !widthOrHeight && _WindowProperties.IsQuakeWindow() && _tabView.Visibility() == Visibility::Visible ?
+                                              static_cast<float>(_tabRow.ActualHeight()) :
+                                              0.0f;
+                return tabImpl->CalcSnappedDimension(widthOrHeight, dimension - tabRowHeight) + tabRowHeight;
             }
         }
         return dimension;
@@ -4375,6 +4351,20 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
+    void TerminalPage::UpdateQuakeMode()
+    {
+        _UpdateTabRowPlacement();
+        // Keep the existing borderless behavior when entering or leaving Quake mode.
+        if (FocusMode())
+        {
+            _UpdateTabView();
+        }
+        else
+        {
+            SetFocusMode(true);
+        }
+    }
+
     // Method Description:
     // - Toggles fullscreen mode. Hides the tab row, and raises our
     //   FullscreenChanged event.
@@ -5188,7 +5178,7 @@ namespace winrt::TerminalApp::implementation
             TitlebarBrush(backgroundSolidBrush);
         }
 
-        if (!_currentWindowSettings().ShowTabsInTitlebar())
+        if (!_tabRowInTitlebar)
         {
             _tabRow.Background(TitlebarBrush());
         }
@@ -5954,6 +5944,15 @@ namespace winrt::TerminalApp::implementation
         _workspaceFlyout.Items().Append(newWindowItem);
     }
 
+    void TerminalPage::_UpdateWorkspaceName()
+    {
+        // Only display user-facing names, not the reserved Quake window name.
+        if (_tabRow)
+        {
+            _tabRow.WorkspaceName(_WindowProperties.IsQuakeWindow() ? winrt::hstring{} : _WindowProperties.WindowName());
+        }
+    }
+
     // Handler for our WindowProperties's PropertyChanged event. We'll use this
     // to pop the "Identify Window" toast when the user renames our window.
     void TerminalPage::_windowPropertyChanged(const IInspectable& /*sender*/, const WUX::Data::PropertyChangedEventArgs& args)
@@ -5963,9 +5962,7 @@ namespace winrt::TerminalApp::implementation
             return;
         }
 
-        // Keep the workspace dropdown label in sync with the window name.
-        // Use raw WindowName() so clearing the name hides the text.
-        _tabRow.WorkspaceName(_WindowProperties.WindowName());
+        _UpdateWorkspaceName();
 
         // DON'T display the confirmation if this is the name we were
         // given on startup!

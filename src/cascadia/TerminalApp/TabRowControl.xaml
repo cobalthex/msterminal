@@ -34,11 +34,11 @@
                  CanReorderTabs="True"
                  IsAddTabButtonVisible="false"
                  TabWidthMode="Equal">
-
         <mux:TabView.TabStripHeader>
             <StackPanel Orientation="Horizontal">
                 <!--  EA18 is the "Shield" glyph  -->
-                <FontIcon x:Uid="ElevationShield"
+                <FontIcon x:Name="ElevationShield"
+                          x:Uid="ElevationShield"
                           Margin="9,4,0,4"
                           FontFamily="{ThemeResource SymbolThemeFontFamily}"
                           FontSize="16"
@@ -87,7 +87,7 @@
                 <mux:SplitButton x:Name="NewTabButton"
                                  x:Uid="NewTabSplitButton"
                                  Height="24"
-                                 Margin="0,4"
+                                 Margin="0,4,0,4"
                                  Padding="0"
                                  HorizontalAlignment="Left"
                                  VerticalAlignment="Stretch"
@@ -167,6 +167,21 @@
             </Grid>
         </mux:TabView.TabStripFooter>
 
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="CompactTabStrip">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="{x:Bind IsQuakeMode, Mode=OneWay}" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="NewTabButton.Height" Value="20" />
+                        <Setter Target="NewTabButton.Margin" Value="0" />
+                        <Setter Target="ElevationShield.Margin" Value="9,0,0,0" />
+                        <Setter Target="WorkspaceDropdown.Margin" Value="4,0,0,0" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
     </mux:TabView>
 
 </ContentPresenter>

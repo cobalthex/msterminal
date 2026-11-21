@@ -1208,10 +1208,7 @@ namespace winrt::TerminalApp::implementation
         const auto newIsQuakeMode = _WindowProperties->IsQuakeWindow();
         if (newIsQuakeMode != oldIsQuakeMode)
         {
-            // If we're entering Quake Mode from ~Focus Mode, then this will enter Focus Mode
-            // If we're entering Quake Mode from Focus Mode, then this will do nothing
-            // If we're leaving Quake Mode (we're already in Focus Mode), then this will do nothing
-            _root->SetFocusMode(true);
+            _root->UpdateQuakeMode();
             IsQuakeWindowChanged.raise(*this, nullptr);
         }
     }

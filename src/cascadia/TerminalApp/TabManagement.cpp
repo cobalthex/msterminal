@@ -170,7 +170,13 @@ namespace winrt::TerminalApp::implementation
         });
 
         auto tabViewItem = newTabImpl->TabViewItem();
+        winrt::get_self<TabRowControl>(_tabRow)->TrackTabItem(tabViewItem);
         _tabView.TabItems().InsertAt(insertPosition, tabViewItem);
+        if (_WindowProperties.IsQuakeWindow() && _tabs.Size() == 2)
+        {
+            // TabItemsChanged may not fire while the TabView is hidden.
+            _UpdateTabView();
+        }
 
         // Set this tab's icon to the icon from the content
         _UpdateTabIcon(*newTabImpl);
@@ -208,9 +214,17 @@ namespace winrt::TerminalApp::implementation
             }
         });
 
-        // This kicks off TabView::SelectionChanged, in response to which
-        // we'll attach the terminal's Xaml control to the Xaml root.
+        // SelectionChanged normally attaches the terminal to the XAML tree.
         _tabView.SelectedItem(tabViewItem);
+        if (_WindowProperties.IsQuakeWindow())
+        {
+            // The initially collapsed TabView may not raise SelectionChanged.
+            uint32_t index{};
+            if (!_tabContent.Children().IndexOf(newTabImpl->Content(), index))
+            {
+                _UpdatedSelectedTab(*newTabImpl);
+            }
+        }
     }
 
     // Method Description:
@@ -253,19 +267,55 @@ namespace winrt::TerminalApp::implementation
         _tabView.TabWidthMode(_currentWindowSettings().TabWidthMode());
     }
 
-    // Method Description:
-    // - Handle changes in tab layout.
+    void TerminalPage::_UpdateTabRowPlacement()
+    {
+        if (!_tabRow)
+        {
+            return;
+        }
+
+        const auto quake = _WindowProperties.IsQuakeWindow();
+        const auto inTitlebar = _showTabsInTitlebar && !quake;
+        const auto root = Root();
+        const auto children = root.Children();
+
+        winrt::get_self<TabRowControl>(_tabRow)->SetTabsInverted(quake);
+        Grid::SetRow(_tabRow, quake ? gsl::narrow_cast<int32_t>(root.RowDefinitions().Size() - 1) : 0);
+        if (inTitlebar != _tabRowInTitlebar)
+        {
+            _tabRowInTitlebar = inTitlebar;
+            if (inTitlebar)
+            {
+                uint32_t index{};
+                if (children.IndexOf(_tabRow, index))
+                {
+                    children.RemoveAt(index);
+                }
+
+                // Let the titlebar's background show through (GH#13143).
+                _tabRow.Background(Media::SolidColorBrush(Windows::UI::Colors::Transparent()));
+                SetTitleBarContent.raise(*this, _tabRow);
+            }
+            else
+            {
+                SetTitleBarContent.raise(*this, nullptr);
+                _tabRow.Background(TitlebarBrush());
+                children.Append(_tabRow);
+            }
+        }
+    }
+
     void TerminalPage::_UpdateTabView()
     {
-        // The tab row should only be visible if:
-        // - we're not in focus mode
-        // - we're not in full screen, or the user has enabled fullscreen tabs
-        // - there is more than one tab, or the user has chosen to always show tabs
-        const auto isVisible = !_isInFocusMode &&
-                               (!_isFullscreen || _showTabsFullscreen) &&
-                               (_currentWindowSettings().ShowTabsInTitlebar() ||
-                                (_tabs.Size() > 1) ||
-                                _currentWindowSettings().AlwaysShowTabs());
+        const auto hasMultipleTabs = _tabs.Size() > 1;
+        const auto isQuakeWindow = _WindowProperties.IsQuakeWindow();
+        const auto showQuakeTabs = isQuakeWindow && hasMultipleTabs;
+        const auto showRegularTabs = !isQuakeWindow && !_isInFocusMode &&
+                                     (_currentWindowSettings().ShowTabsInTitlebar() ||
+                                      hasMultipleTabs ||
+                                      _currentWindowSettings().AlwaysShowTabs());
+        const auto showTabs = showQuakeTabs || showRegularTabs;
+        const auto isVisible = showTabs && (!_isFullscreen || _showTabsFullscreen);
 
         if (_tabView)
         {
@@ -532,6 +582,10 @@ namespace winrt::TerminalApp::implementation
         _tabs.RemoveAt(tabIndex);
         _tabView.TabItems().RemoveAt(tabIndex);
         _UpdateTabIndices();
+        if (_WindowProperties.IsQuakeWindow() && _tabs.Size() <= 1)
+        {
+            _UpdateTabView();
+        }
 
         // To close the window here, we need to close the hosting window.
         if (_tabs.Size() == 0)

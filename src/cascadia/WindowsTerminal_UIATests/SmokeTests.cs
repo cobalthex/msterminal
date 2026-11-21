@@ -8,7 +8,10 @@
 
 namespace WindowsTerminal.UIA.Tests
 {
+    using System;
+
     using OpenQA.Selenium;
+    using OpenQA.Selenium.Support.UI;
     using WEX.TestExecution.Markup;
 
     using WindowsTerminal.UIA.Tests.Common;
@@ -28,6 +31,54 @@ namespace WindowsTerminal.UIA.Tests
                 var root = app.GetRoot();
                 root.SendKeys("Hello smoke test!");
                 Globals.WaitForLongTimeout();
+            }
+        }
+
+        [TestMethod]
+        public void QuakeRenameMovesTabStrip()
+        {
+            using (TerminalApp app = new TerminalApp(TestContext))
+            {
+                var root = app.GetRoot();
+                var wait = new WebDriverWait(app.Session, TimeSpan.FromSeconds(15));
+                wait.IgnoreExceptionTypes(typeof(StaleElementReferenceException));
+                var tab = By.XPath(".//TabItem[@Name='WindowsTerminal.UIA.Tests']");
+
+                void WaitForTabPosition(bool atBottom)
+                {
+                    wait.Message = atBottom ? "The tab strip did not move to the bottom." : "The tab strip did not return to the titlebar.";
+                    wait.Until(_ =>
+                    {
+                        var header = root.FindElement(tab);
+                        return header.Displayed && (header.Location.Y > root.Location.Y + root.Size.Height / 2) == atBottom;
+                    });
+                }
+
+                void InvokePaletteCommand(string command)
+                {
+                    root.SendKeys(Keys.Control + Keys.Shift + "p" + Keys.Null);
+                    root.FindElementByAccessibilityId("_searchBox").SendKeys(command + Keys.Enter);
+                }
+
+                void RenameWindow(string name)
+                {
+                    InvokePaletteCommand("Rename window...");
+                    app.Session.FindElementByAccessibilityId("WindowRenamerTextBox")
+                        .SendKeys(Keys.Control + "a" + Keys.Null + name + Keys.Enter);
+                }
+
+                WaitForTabPosition(atBottom: false);
+                root.SendKeys(Keys.Control + Keys.Shift + "t" + Keys.Null);
+                RenameWindow("_quake");
+                WaitForTabPosition(atBottom: true);
+
+                // The window identification toast returns focus to the terminal when it closes.
+                Globals.WaitForLongTimeout();
+                RenameWindow("normal");
+                Globals.WaitForLongTimeout();
+                // Leaving Quake mode intentionally leaves the window in focus mode.
+                InvokePaletteCommand("Toggle focus mode");
+                WaitForTabPosition(atBottom: false);
             }
         }
 
